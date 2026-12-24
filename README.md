@@ -25,6 +25,33 @@ Run `python vay.py status` again after 12 seconds. Each job fits a line to five 
 Stop-Process -Id $first.Id,$second.Id,$server.Id
 ```
 
+## Try two workers on Linux
+
+From the repository root, run this block in Bash with Python 3.12+ available as `python3` and port 8765 free. Use a fresh checkout for an empty queue. The subshell keeps the token local and stops the workers and coordinator on exit. The job history remains in `cluster.db`.
+
+```bash
+(
+  set -e
+  export VAY_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+  export VAY_URL=http://127.0.0.1:8765
+  python3 vay.py serve &
+  server=$!
+  workers=()
+  trap 'kill "${workers[@]}" "$server" 2>/dev/null || true; wait' EXIT
+  sleep 1
+  python3 vay.py worker --name desktop &
+  workers+=("$!")
+  python3 vay.py worker --name laptop &
+  workers+=("$!")
+  python3 vay.py submit
+  python3 vay.py submit
+  sleep 12
+  python3 vay.py status
+)
+```
+
+Look for two jobs with `state` set to `done` and `value` near 3. If the jobs are still running, increase the 12-second wait before checking status on the next run.
+
 ## Add a physical machine
 
 Keep the coordinator on loopback. Use an existing SSH connection with local forwarding from the second machine, for example `ssh -N -L 8765:127.0.0.1:8765 user@coordinator`. In another terminal on that machine, set VAY_TOKEN to the same secret through a trusted channel and run `python vay.py worker --name laptop`. Give each worker a unique name. VAY_URL defaults to http://127.0.0.1:8765.
