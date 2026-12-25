@@ -78,3 +78,7 @@ Find the job number with `python vay.py status`, then run `python vay.py cancel 
 ## Roadmap
 
 Shared datasets and output artifacts, application-defined container checkpoints, per-worker credentials, a React dashboard, a Rust worker using gRPC, and PostgreSQL with Redis for larger queues. The current prototype distributes independent jobs. It does not split a single model across GPUs.
+
+## Live terminal monitor
+
+With VAY_TOKEN and VAY_URL configured as for the CLI, run `python monitor.py` in another terminal. The table refreshes every two seconds. Press Ctrl+C to exit without stopping any jobs. Use `python monitor.py --job 1` for the last twelve lines of a job's rolling output or `python monitor.py --once` for a single snapshot. Counts and job lookup cover the latest 100 jobs. CPU and GPU columns show reported hardware, not utilization.
