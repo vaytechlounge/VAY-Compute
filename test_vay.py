@@ -17,6 +17,32 @@ class Cluster(unittest.TestCase):
     def poll(self, name='a', now=0, gpu='', cpu=4, docker=True):
         return self.call('poll', now, name=name, gpu=gpu, cpu=cpu, docker=docker)
 
+    def test_cancel_pending(self):
+        self.call('submit', task='train', cpu=1, gpu=0)
+        for _ in range(2):
+            self.assertEqual(self.call('cancel', id=1)['state'], 'cancelled')
+        self.assertFalse(self.poll())
+        self.assertEqual(self.call('cancel', id=2)['state'], 'missing')
+        with self.assertRaises(ValueError):
+            self.call('cancel', id=True)
+
+    def test_cancel_fences_attempt(self):
+        self.call('submit', task='train', cpu=1, gpu=0)
+        self.poll()
+        report = dict(name='a', id=1, attempt=1, step=1, value=1, log='1')
+        self.call('report', state='running', **report)
+        self.call('cancel', id=1)
+        self.assertFalse(self.call('report', state='done', **report)['accepted'])
+        self.assertFalse(self.poll(now=45))
+        job = self.call('status', 46)['jobs'][0]
+        self.assertEqual((job['state'], job['step']), ('cancelled', 1))
+
+    def test_cancel_keeps_result(self):
+        self.call('submit', task='train', cpu=1, gpu=0)
+        self.poll()
+        self.call('report', name='a', id=1, attempt=1, step=20, value=3, log='', state='done')
+        self.assertEqual(self.call('cancel', id=1)['state'], 'done')
+
     def test_resources(self):
         self.call('submit', task='container', cpu=4, gpu=1)
         self.call('submit', task='train', cpu=1, gpu=0)
