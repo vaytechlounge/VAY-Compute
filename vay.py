@@ -33,6 +33,15 @@ def dispatch(db, route, data, now):
         db.execute("BEGIN IMMEDIATE")
         db.execute("""UPDATE jobs SET state=CASE WHEN attempt>=3 THEN 'failed' ELSE 'queued' END,
                    log=log || 'Lease expired. ' WHERE state='running' AND expires<=?""", (now,))
+        if route == '/cancel':
+            job_id = data['id']
+            if type(job_id) is not int or not 0 < job_id < 2**63:
+                raise ValueError
+            db.execute("""UPDATE jobs SET state='cancelled', expires=NULL,
+                       log=substr(log || 'Cancelled by operator.', -4096)
+                       WHERE id=? AND state IN ('queued','running')""", (job_id,))
+            row = db.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
+            return dict(id=job_id, state=row['state'] if row else 'missing')
         if route == '/status':
             workers = db.execute("SELECT *, seen>? AS online FROM workers", (now-LEASE,))
             jobs = db.execute("SELECT * FROM jobs ORDER BY id DESC LIMIT 100")
@@ -194,14 +203,17 @@ def worker(name, image):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['serve', 'worker', 'submit', 'status'])
+    parser.add_argument('action', choices=['serve', 'worker', 'submit', 'status', 'cancel'])
     parser.add_argument('--name', default=socket.gethostname())
     parser.add_argument('--bind', default='127.0.0.1')
     parser.add_argument('--image', help='Locally approved Docker image')
     parser.add_argument('--task', choices=['train', 'container'], default='train')
     parser.add_argument('--cpu', type=int, default=1)
     parser.add_argument('--gpu', action='store_true')
+    parser.add_argument('--id', type=int, help='Job number to cancel')
     args = parser.parse_args()
+    if args.action == 'cancel' and (args.id is None or not 0 < args.id < 2**63):
+        parser.error('cancel requires a positive --id')
     token = os.getenv('VAY_TOKEN', '')
     if len(token) < 32 or not token.isascii():
         parser.error('Set VAY_TOKEN to at least 32 random ASCII characters')
@@ -210,6 +222,11 @@ if __name__ == '__main__':
         server.token = token
         server.db = connect('cluster.db')
         server.serve_forever()
+    elif args.action == 'cancel':
+        result = post('/cancel', id=args.id)
+        print(json.dumps(result))
+        if result['state'] != 'cancelled':
+            raise SystemExit(1)
     elif args.action == 'worker':
         worker(args.name, args.image)
     elif args.action == 'submit':
