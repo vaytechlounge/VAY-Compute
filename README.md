@@ -64,6 +64,10 @@ On a worker with Docker and Linux containers, pre-pull a trusted image with a se
 
 Add `--gpu` to the submission for an NVIDIA workload. This requires a compatible image, nvidia-smi and a working NVIDIA Docker runtime. Only device 0 is supported. The worker supplies the image locally. Submitters cannot specify shell commands, images or mounts. Containers run offline as a non-root user with a read-only root, writable temporary storage and a 1 GiB memory cap. Return small results through stdout. Logs are sampled and truncated.
 
+## Cancel a job
+
+Find the job number with `python vay.py status`, then run `python vay.py cancel --id 1` using your job number. Anyone with the cluster token can cancel work. Queued jobs leave the queue immediately. Running workers stop on the next rejected report, normally within five seconds for containers. Cancellation cannot undo external effects. The last checkpoint stays visible and cancelled jobs never retry. Repeating a cancellation is safe. Completed, failed and unknown jobs return a nonzero exit code.
+
 ## Scheduling and recovery
 
 - Each worker runs one job at a time. A poll registers logical CPU count and the first detected NVIDIA GPU. Eligible GPU jobs take priority, then submissions run in arrival order.
